@@ -1,0 +1,38 @@
+// INVISIBLE DEEP SYSTEM LAYER #3:
+// Zero-Trust Cloud Database Schema & Per-User Security Rules
+// Auto-Engineered by AstraCode OS (#48 Full-Spectrum App Architect) for YatraMate
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function isValidRecord(data) {
+      return data.keys().hasOnly([
+        'id', 'userId', 'title', 'payloadValue', 'accentToken', 'syncedToCloud', 'updatedAtEpochMs'
+      ])
+      && data.userId == request.auth.uid
+      && data.title is string && data.title.size() > 0 && data.title.size() <= 80
+      && data.payloadValue is string && data.payloadValue.size() <= 500
+      && data.syncedToCloud is bool;
+    }
+
+    match /apps/yatramate/users/{userId}/records/{recordId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidRecord(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // Default Deny-All Guard
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
